@@ -27,6 +27,10 @@
     {
       "name": "ledger_accent_surface",
       "value": "#DCEAF7"
+    },
+    {
+      "name": "ledger_error",
+      "value": "#A12732"
     }
   ]
 }
