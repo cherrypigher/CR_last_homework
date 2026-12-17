@@ -19,3 +19,7 @@ export function dateKey(date: Date): string {
   const day = date.getDate().toString().padStart(2, '0');
   return date.getFullYear().toString() + '-' + month + '-' + day;
 }
+
+export function dateFromKey(key: string): Date {
+  return new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10)));
+}

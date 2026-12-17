@@ -1,7 +1,9 @@
 import { describe, it, expect } from '@ohos/hypium';
-import { formatFen, parseFen } from '../main/ets/service/LedgerRules';
+import { dateFromKey, dateKey, formatFen, parseFen } from '../main/ets/service/LedgerRules';
 import { Category, EntryKind, LedgerEntry } from '../main/ets/model/Ledger';
 import { EntryFilters, entryMonths, filterEntries } from '../main/ets/service/EntryFilters';
+
+import { editableAmount, hasDraftChanges } from '../main/ets/service/EntryFormRules';
 
 function makeEntry(id: number, kind: EntryKind, categoryId: number, date: string, remark: string): LedgerEntry {
   return { id, kind, amountFen: 1200, accountId: 1, categoryId, occurredOn: date, remark };
@@ -46,6 +48,40 @@ export default function localUnitTest() {
     it('shows both fen digits when displaying saved amounts', 0, () => {
       expect(formatFen(5)).assertEqual('¥0.05');
       expect(formatFen(1000)).assertEqual('¥10.00');
+    });
+  });
+
+  describe('LedgerEntryEditing', () => {
+    it('loads stored dates in local time and restores exact amounts for editing', 0, () => {
+      expect(dateKey(dateFromKey('2028-02-29'))).assertEqual('2028-02-29');
+      expect(editableAmount(5)).assertEqual('0.05');
+      expect(parseFen(editableAmount(Number.MAX_SAFE_INTEGER))).assertEqual(Number.MAX_SAFE_INTEGER);
+    });
+
+    it('warns only when fields differ from the original draft', 0, () => {
+      const original = makeEntry(1, EntryKind.Expense, 1, '2026-12-17', 'Lunch');
+      const draft = makeEntry(1, EntryKind.Expense, 1, '2026-12-17', 'Lunch');
+      expect(hasDraftChanges(original, draft, '12')).assertFalse();
+      draft.occurredOn = '2026-11-17';
+      expect(hasDraftChanges(original, draft, '12.00')).assertTrue();
+      draft.occurredOn = original.occurredOn;
+      draft.remark = 'Dinner';
+      expect(hasDraftChanges(original, draft, '12.00')).assertTrue();
+      draft.remark = original.remark;
+      expect(hasDraftChanges(original, draft, '12.00')).assertFalse();
+    });
+
+    it('counts invalid entered amounts as unsaved even for a new entry', 0, () => {
+      const draft = makeEntry(1, EntryKind.Expense, 1, '2026-12-17', '');
+      draft.amountFen = 0;
+      expect(hasDraftChanges(draft, draft, '')).assertFalse();
+      expect(hasDraftChanges(draft, draft, '0.00')).assertTrue();
+    });
+
+    it('keeps the selected month available after the final matching entry moves or is removed', 0, () => {
+      expect(entryMonths([], '2026-12').join(',')).assertEqual('2026-12');
+      expect(entryMonths(entries, '2026-10').join(',')).assertEqual('2026-12,2026-11,2026-10');
+      expect(entryMonths(entries, '2026-11').join(',')).assertEqual('2026-12,2026-11');
     });
   });
 

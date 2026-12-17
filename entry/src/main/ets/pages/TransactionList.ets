@@ -1,5 +1,5 @@
 import { Account, Category, EntryKind, LedgerEntry } from '../model/Ledger';
-import { EntryFilters, entryMonths, filterEntries } from '../service/EntryFilters';
+import { EntryFilters, entryMonths, filterEntries, hasEntryFilters } from '../service/EntryFilters';
 import { formatFen } from '../service/LedgerRules';
 
 const SURFACE = $r('app.color.ledger_surface');
@@ -19,10 +19,6 @@ export struct TransactionList {
   @Link filters: EntryFilters;
   onOpen: (id: number) => void = () => {};
 
-  private hasActiveFilters(): boolean {
-    return this.filters.month !== '' || this.filters.kind !== undefined || this.filters.categoryId !== 0 ||
-      this.filters.keyword.length > 0;
-  }
 
   private categoryLabel(category: Category): string {
     if (this.filters.kind !== undefined ||
@@ -51,10 +47,10 @@ export struct TransactionList {
 
   @Builder
   monthFilter() {
-    Select([{ value: '全部月份' } as SelectOption].concat(entryMonths(this.entries).map((month: string): SelectOption =>
+    Select([{ value: '全部月份' } as SelectOption].concat(entryMonths(this.entries, this.filters.month).map((month: string): SelectOption =>
       ({ value: month }))))
       .id('ledger_filter_month')
-      .selected(entryMonths(this.entries).indexOf(this.filters.month) + 1)
+      .selected(entryMonths(this.entries, this.filters.month).indexOf(this.filters.month) + 1)
       .value(this.filters.month || '月份')
       .font({ size: 14 })
       .fontColor(INK)
@@ -62,7 +58,7 @@ export struct TransactionList {
       .height(44)
       .layoutWeight(1.15)
       .accessibilityDescription('按月份筛选')
-      .onSelect((index: number) => { this.filters.month = entryMonths(this.entries)[index - 1] ?? ''; })
+      .onSelect((index: number) => { this.filters.month = entryMonths(this.entries, this.filters.month)[index - 1] ?? ''; })
   }
 
   @Builder
@@ -118,7 +114,7 @@ export struct TransactionList {
   results() {
     Row() {
       Text(this.visibleEntries().length + ' 笔账单').id('ledger_result_count').fontSize(14).fontColor(MUTED)
-      if (this.hasActiveFilters()) {
+      if (hasEntryFilters(this.filters)) {
         Blank()
         Button('清除筛选', { type: ButtonType.Normal })
           .id('ledger_filter_reset')

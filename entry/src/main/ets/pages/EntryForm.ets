@@ -1,7 +1,8 @@
 import { LengthMetrics } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { Account, Category, EntryDraft, EntryKind } from '../model/Ledger';
-import { dateKey, parseFen } from '../service/LedgerRules';
+import { Account, Category, EntryDraft, EntryKind, LedgerEntry } from '../model/Ledger';
+import { editableAmount, hasDraftChanges } from '../service/EntryFormRules';
+import { dateFromKey, dateKey, parseFen } from '../service/LedgerRules';
 
 const CANVAS = $r('app.color.ledger_canvas');
 const SURFACE = $r('app.color.ledger_surface');
@@ -39,7 +40,8 @@ struct EntryOption {
 export struct EntryForm {
   @Prop accounts: Account[] = [];
   @Prop categories: Category[] = [];
-  onSave: (draft: EntryDraft) => Promise<void> = async () => {};
+  editing: boolean = false;
+  onSave: (draft: EntryDraft, id?: number) => Promise<void> = async () => {};
 
   @State private kind: EntryKind = EntryKind.Expense;
   @State private amount: string = '';
@@ -50,9 +52,55 @@ export struct EntryForm {
   @State private error: string = '';
   @State private saving: boolean = false;
 
-  aboutToAppear(): void {
-    this.categoryId = this.categories.find((category: Category) => category.kind === this.kind)?.id ?? 0;
-    this.accountId = this.accounts[0]?.id ?? 0;
+  private original?: EntryDraft;
+  private entryId?: number;
+  private path?: NavPathStack;
+
+  private initialize(context: NavDestinationContext): void {
+    this.path = context.pathStack;
+    if (this.editing) {
+      const entry = context.pathInfo.param as LedgerEntry;
+      this.entryId = entry.id;
+      this.kind = entry.kind;
+      this.amount = editableAmount(entry.amountFen);
+      this.categoryId = entry.categoryId;
+      this.accountId = entry.accountId;
+      this.date = dateFromKey(entry.occurredOn);
+      this.remark = entry.remark;
+    } else {
+      this.categoryId = this.categories.find((category: Category) => category.kind === this.kind)?.id ?? 0;
+      this.accountId = this.accounts[0]?.id ?? 0;
+    }
+    this.original = this.readDraft();
+  }
+
+  private readDraft(): EntryDraft {
+    return {
+      kind: this.kind,
+      amountFen: parseFen(this.amount),
+      categoryId: this.categoryId,
+      accountId: this.accountId,
+      occurredOn: dateKey(this.date),
+      remark: this.remark.trim()
+    };
+  }
+
+  private confirmBack(): boolean {
+    if (this.saving) {
+      return true;
+    }
+    const original = this.original;
+    if (!original || !hasDraftChanges(original, this.readDraft(), this.amount)) {
+      return false;
+    }
+    this.getUIContext().showAlertDialog({
+      title: '放弃未保存的内容？',
+      message: '返回后，本次填写的内容将丢失。',
+      autoCancel: false,
+      primaryButton: { value: '继续填写', action: () => {} },
+      secondaryButton: { value: '放弃并返回', fontColor: ERROR, action: () => { this.path?.pop(); } }
+    });
+    return true;
   }
 
   private chooseKind(kind: EntryKind): void {
@@ -76,8 +124,8 @@ export struct EntryForm {
     if (this.saving) {
       return;
     }
-    const amountFen = parseFen(this.amount);
-    if (!amountFen) {
+    const draft = this.readDraft();
+    if (!draft.amountFen) {
       this.error = '请输入大于 0 且最多两位小数的金额。';
       return;
     }
@@ -89,14 +137,7 @@ export struct EntryForm {
     this.saving = true;
     this.error = '';
     try {
-      await this.onSave({
-        kind: this.kind,
-        amountFen,
-        categoryId: this.categoryId,
-        accountId: this.accountId,
-        occurredOn: dateKey(this.date),
-        remark: this.remark.trim()
-      });
+      await this.onSave(draft, this.entryId);
     } catch (error) {
       hilog.error(0x201, 'LifeLedger', 'Unable to save a ledger entry: %{public}s', JSON.stringify(error));
       this.error = '保存失败，请重试。';
@@ -202,7 +243,7 @@ export struct EntryForm {
               .fontColor(ERROR)
           }
 
-          Button(this.saving ? '保存中…' : '保存账单', { type: ButtonType.Normal })
+          Button(this.saving ? '保存中…' : (this.editing ? '保存修改' : '保存账单'), { type: ButtonType.Normal })
             .id('entry_save')
             .width('100%')
             .height(48)
@@ -221,8 +262,9 @@ export struct EntryForm {
       .width('100%')
       .height('100%')
     }
-    .title('新增账单')
+    .title(this.editing ? '编辑账单' : '新增账单')
     .backgroundColor(CANVAS)
-    .onBackPressed(() => this.saving)
+    .onReady((context: NavDestinationContext) => this.initialize(context))
+    .onBackPressed(() => this.confirmBack())
   }
 }

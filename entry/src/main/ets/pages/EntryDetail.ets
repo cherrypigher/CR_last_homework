@@ -8,15 +8,21 @@ const SURFACE = $r('app.color.ledger_surface');
 const INK = $r('app.color.ledger_ink');
 const MUTED = $r('app.color.ledger_muted');
 const ACCENT = $r('app.color.ledger_accent');
+const ACCENT_SURFACE = $r('app.color.ledger_accent_surface');
+const ERROR = $r('app.color.ledger_error');
 
 @Component
 export struct EntryDetail {
   @Prop accounts: Account[] = [];
   @Prop categories: Category[] = [];
   repository?: LedgerRepository;
+  onEdit: (entry: LedgerEntry) => void = () => {};
+  onDelete: (id: number) => Promise<void> = async () => {};
   @State private entry?: LedgerEntry = undefined;
   @State private loading: boolean = true;
   @State private failed: boolean = false;
+  @State private deleting: boolean = false;
+  @State private deleteError: string = '';
   private entryId: number = 0;
 
   private async loadEntry(): Promise<void> {
@@ -29,6 +35,64 @@ export struct EntryDetail {
       this.failed = true;
     } finally {
       this.loading = false;
+    }
+  }
+
+  private confirmDelete(): void {
+    this.getUIContext().showAlertDialog({
+      title: '删除这笔账单？',
+      message: '删除后无法恢复。',
+      autoCancel: false,
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: { value: '确认删除', fontColor: ERROR, action: () => { void this.deleteEntry(); } }
+    });
+  }
+
+  private async deleteEntry(): Promise<void> {
+    if (this.deleting) {
+      return;
+    }
+    this.deleting = true;
+    this.deleteError = '';
+    try {
+      await this.onDelete(this.entryId);
+    } catch (error) {
+      hilog.error(0x201, 'LifeLedger', 'Unable to delete entry: %{public}s', JSON.stringify(error));
+      this.deleteError = '删除失败，请重试。';
+    } finally {
+      this.deleting = false;
+    }
+  }
+
+  @Builder
+  actions() {
+    Row({ space: 12 }) {
+      Button('编辑账单', { type: ButtonType.Normal })
+        .id('detail_edit')
+        .layoutWeight(1)
+        .height(48)
+        .borderRadius(14)
+        .backgroundColor(ACCENT_SURFACE)
+        .fontColor(ACCENT)
+        .enabled(!this.deleting)
+        .onClick(() => {
+          if (this.entry) {
+            this.onEdit(this.entry);
+          }
+        })
+      Button(this.deleting ? '删除中…' : '删除账单', { type: ButtonType.Normal })
+        .id('detail_delete')
+        .layoutWeight(1)
+        .height(48)
+        .borderRadius(14)
+        .backgroundColor(SURFACE)
+        .fontColor(ERROR)
+        .enabled(!this.deleting)
+        .onClick(() => this.confirmDelete())
+    }
+    .width('100%')
+    if (this.deleteError) {
+      Text(this.deleteError).fontSize(14).fontColor(ERROR)
     }
   }
 
@@ -84,6 +148,7 @@ export struct EntryDetail {
             Button('重试').onClick(() => { void this.loadEntry(); })
           } else if (this.entry) {
             this.details(this.entry)
+            this.actions()
           } else {
             Text('找不到这笔账单。').fontSize(15).fontColor(INK)
           }
@@ -102,10 +167,16 @@ export struct EntryDetail {
       if (typeof context.pathInfo.param === 'number' && Number.isSafeInteger(context.pathInfo.param) &&
         context.pathInfo.param > 0) {
         this.entryId = context.pathInfo.param;
-        void this.loadEntry();
       } else {
         this.loading = false;
       }
     })
+    .onShown(() => {
+      if (this.entryId > 0) {
+        this.deleteError = '';
+        void this.loadEntry();
+      }
+    })
+    .onBackPressed(() => this.deleting)
   }
 }

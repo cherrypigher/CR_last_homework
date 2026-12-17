@@ -2,7 +2,7 @@ import { bundleManager, common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Account, Category, EntryDraft, LedgerEntry } from '../model/Ledger';
 import { LedgerRepository } from '../repository/LedgerRepository';
-import { EntryFilters } from '../service/EntryFilters';
+import { EntryFilters, hasEntryFilters } from '../service/EntryFilters';
 import { EntryDetail } from './EntryDetail';
 import { EntryForm } from './EntryForm';
 import { TransactionList } from './TransactionList';
@@ -23,6 +23,7 @@ const ACCENT_SURFACE = $r('app.color.ledger_accent_surface');
 const TAB_TITLES: string[] = ['智账 LifeLedger', '明细', '统计', '我的'];
 const NEW_ENTRY_ROUTE = 'new-entry';
 const ENTRY_DETAIL_ROUTE = 'entry-detail';
+const EDIT_ENTRY_ROUTE = 'edit-entry';
 
 @Entry
 @Component
@@ -79,14 +80,31 @@ struct Index {
     }
   }
 
-  private async saveEntry(draft: EntryDraft): Promise<void> {
+  private openEditForm(entry: LedgerEntry): void {
+    if (this.path.size() === 1) {
+      this.path.pushPath({ name: EDIT_ENTRY_ROUTE, param: entry });
+    }
+  }
+
+  private async saveEntry(draft: EntryDraft, id?: number): Promise<void> {
     const repository = this.repository;
     if (!repository) {
       throw new Error('Ledger repository is unavailable.');
     }
-    const saved = await repository.add(draft);
-    this.entries = this.entries.concat(saved).sort((first: LedgerEntry, second: LedgerEntry) =>
+    const saved = id === undefined ? await repository.add(draft) : await repository.update(id, draft);
+    const remaining = id === undefined ? this.entries : this.entries.filter((entry: LedgerEntry) => entry.id !== id);
+    this.entries = remaining.concat(saved).sort((first: LedgerEntry, second: LedgerEntry) =>
       second.occurredOn.localeCompare(first.occurredOn) || second.id - first.id);
+    this.path.pop();
+  }
+
+  private async deleteEntry(id: number): Promise<void> {
+    const repository = this.repository;
+    if (!repository) {
+      throw new Error('Ledger repository is unavailable.');
+    }
+    await repository.remove(id);
+    this.entries = this.entries.filter((entry: LedgerEntry) => entry.id !== id);
     this.path.pop();
   }
 
@@ -220,7 +238,7 @@ struct Index {
         } else if (this.activeTab === LedgerTab.Home) {
           this.homeSummary()
         } else if (this.activeTab === LedgerTab.Transactions) {
-          if (this.entries.length === 0) {
+          if (this.entries.length === 0 && !hasEntryFilters(this.filters)) {
             this.emptyState('暂无交易记录', '点下方「记账」，记录一笔收入或支出。', $r('sys.symbol.list_bullet'))
           } else {
             TransactionList({
@@ -247,14 +265,21 @@ struct Index {
 
   @Builder
   destination(name: string) {
-    if (name === NEW_ENTRY_ROUTE) {
+    if (name === NEW_ENTRY_ROUTE || name === EDIT_ENTRY_ROUTE) {
       EntryForm({
         accounts: this.accounts,
         categories: this.categories,
-        onSave: (draft: EntryDraft) => this.saveEntry(draft)
+        editing: name === EDIT_ENTRY_ROUTE,
+        onSave: (draft: EntryDraft, id?: number) => this.saveEntry(draft, id)
       })
     } else if (name === ENTRY_DETAIL_ROUTE) {
-      EntryDetail({ accounts: this.accounts, categories: this.categories, repository: this.repository })
+      EntryDetail({
+        accounts: this.accounts,
+        categories: this.categories,
+        repository: this.repository,
+        onEdit: (entry: LedgerEntry) => this.openEditForm(entry),
+        onDelete: (id: number) => this.deleteEntry(id)
+      })
     }
   }
 

@@ -132,8 +132,8 @@ export class LedgerRepository {
     };
   }
 
-  async add(draft: EntryDraft): Promise<LedgerEntry> {
-    const values: relationalStore.ValuesBucket = {
+  private static entryValues(draft: EntryDraft): relationalStore.ValuesBucket {
+    return {
       kind: draft.kind,
       amount_fen: draft.amountFen,
       category_id: draft.categoryId,
@@ -141,7 +141,27 @@ export class LedgerRepository {
       occurred_on: draft.occurredOn,
       remark: draft.remark
     };
-    const id = await this.store.insert('ledger_entries', values);
+  }
+
+  async update(id: number, draft: EntryDraft): Promise<LedgerEntry> {
+    const target = new relationalStore.RdbPredicates('ledger_entries').equalTo('id', id);
+    if (await this.store.update(LedgerRepository.entryValues(draft), target) !== 1) {
+      throw new Error('Ledger entry was not updated.');
+    }
+    return LedgerRepository.withId(id, draft);
+  }
+
+  async remove(id: number): Promise<void> {
+    const target = new relationalStore.RdbPredicates('ledger_entries').equalTo('id', id);
+    await this.store.delete(target);
+  }
+
+  async add(draft: EntryDraft): Promise<LedgerEntry> {
+    const id = await this.store.insert('ledger_entries', LedgerRepository.entryValues(draft));
+    return LedgerRepository.withId(id, draft);
+  }
+
+  private static withId(id: number, draft: EntryDraft): LedgerEntry {
     return {
       id,
       kind: draft.kind,

@@ -7,8 +7,15 @@ export class EntryFilters {
   keyword: string = '';
 }
 
-export function entryMonths(entries: LedgerEntry[]): string[] {
+export function hasEntryFilters(filters: EntryFilters): boolean {
+  return filters.month !== '' || filters.kind !== undefined || filters.categoryId !== 0 || filters.keyword !== '';
+}
+
+export function entryMonths(entries: LedgerEntry[], selectedMonth: string = ''): string[] {
   const months = new Set<string>();
+  if (selectedMonth) {
+    months.add(selectedMonth);
+  }
   for (const entry of entries) {
     months.add(entry.occurredOn.slice(0, 7));
   }
