@@ -97,38 +97,40 @@ export struct EntryDetail {
   }
 
   @Builder
-  field(label: string, value: string) {
+  field(label: string, value: () => string) {
     Column({ space: 6 }) {
       Text(label).fontSize(13).fontColor(MUTED)
-      Text(value).fontSize(16).fontColor(INK).width('100%')
+      Text(value()).fontSize(16).fontColor(INK).width('100%')
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
-  details(entry: LedgerEntry) {
+  details() {
     Column({ space: 20 }) {
       Column({ space: 6 }) {
-        Text(entry.kind === EntryKind.Income ? '收入' : '支出').fontSize(15).fontColor(MUTED)
-        Text((entry.kind === EntryKind.Income ? '+' : '−') + formatFen(entry.amountFen))
+        Text(this.entry?.kind === EntryKind.Income ? '收入' : '支出').fontSize(15).fontColor(MUTED)
+        Text((this.entry?.kind === EntryKind.Income ? '+' : '−') + formatFen(this.entry?.amountFen ?? 0))
           .id('detail_amount')
           .fontSize(34)
           .minFontSize(20)
           .maxFontSize(34)
           .maxLines(1)
           .fontWeight(FontWeight.Bold)
-          .fontColor(entry.kind === EntryKind.Income ? ACCENT : INK)
+          .fontColor(this.entry?.kind === EntryKind.Income ? ACCENT : INK)
           .width('100%')
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
 
       Divider().color(CANVAS)
-      this.field('分类', this.categories.find((category: Category) => category.id === entry.categoryId)?.name ?? '其他分类')
-      this.field('账户', this.accounts.find((account: Account) => account.id === entry.accountId)?.name ?? '未知账户')
-      this.field('交易日期', entry.occurredOn)
-      this.field('备注', entry.remark || '无备注')
+      this.field('分类', () =>
+        this.categories.find((category: Category) => category.id === this.entry?.categoryId)?.name ?? '其他分类')
+      this.field('账户', () =>
+        this.accounts.find((account: Account) => account.id === this.entry?.accountId)?.name ?? '未知账户')
+      this.field('交易日期', () => this.entry?.occurredOn ?? '')
+      this.field('备注', () => this.entry?.remark || '无备注')
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
@@ -147,7 +149,7 @@ export struct EntryDetail {
             Text('无法读取这笔账单。').fontSize(15).fontColor(INK)
             Button('重试').onClick(() => { void this.loadEntry(); })
           } else if (this.entry) {
-            this.details(this.entry)
+            this.details()
             this.actions()
           } else {
             Text('找不到这笔账单。').fontSize(15).fontColor(INK)

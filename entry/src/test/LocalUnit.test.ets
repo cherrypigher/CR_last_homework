@@ -4,6 +4,7 @@ import { Category, EntryKind, LedgerEntry } from '../main/ets/model/Ledger';
 import { EntryFilters, entryMonths, filterEntries } from '../main/ets/service/EntryFilters';
 
 import { editableAmount, hasDraftChanges } from '../main/ets/service/EntryFormRules';
+import { summarizeLedger } from '../main/ets/service/LedgerOverview';
 
 function makeEntry(id: number, kind: EntryKind, categoryId: number, date: string, remark: string): LedgerEntry {
   return { id, kind, amountFen: 1200, accountId: 1, categoryId, occurredOn: date, remark };
@@ -48,6 +49,38 @@ export default function localUnitTest() {
     it('shows both fen digits when displaying saved amounts', 0, () => {
       expect(formatFen(5)).assertEqual('¥0.05');
       expect(formatFen(1000)).assertEqual('¥10.00');
+    });
+  });
+
+  describe('LedgerHomeOverview', () => {
+    it('separates the all-account balance from the selected month and preserves the five newest entries', 0, () => {
+      const overview = summarizeLedger(entries, '2026-12');
+      expect(overview.balanceFen.toString()).assertEqual('-2400');
+      expect(overview.incomeFen.toString()).assertEqual('1200');
+      expect(overview.expenseFen.toString()).assertEqual('2400');
+      expect(overview.netFen.toString()).assertEqual('-1200');
+      expect(overview.recent.map((entry: LedgerEntry) => entry.id).join(',')).assertEqual('6,5,4,3,2');
+      expect(entries.length).assertEqual(6);
+    });
+
+    it('shows zero monthly totals when the selected month has no entries', 0, () => {
+      const overview = summarizeLedger(entries, '2026-10');
+      expect(overview.balanceFen.toString()).assertEqual('-2400');
+      expect(overview.incomeFen.toString()).assertEqual('0');
+      expect(overview.expenseFen.toString()).assertEqual('0');
+      expect(overview.netFen.toString()).assertEqual('0');
+      expect(summarizeLedger([], '2026-10').recent.length).assertEqual(0);
+    });
+
+    it('formats negative results and keeps exact cents above the safe integer range', 0, () => {
+      const large = makeEntry(7, EntryKind.Income, 9, '2026-12-18', '');
+      large.amountFen = Number.MAX_SAFE_INTEGER;
+      const twoCents = makeEntry(8, EntryKind.Income, 9, '2026-12-19', '');
+      twoCents.amountFen = 2;
+      const overview = summarizeLedger([twoCents, large], '2026-12');
+      expect(formatFen(overview.balanceFen)).assertEqual('¥90071992547409.93');
+      expect(formatFen(-5)).assertEqual('−¥0.05');
+      expect(formatFen(0)).assertEqual('¥0.00');
     });
   });
 

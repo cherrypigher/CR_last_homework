@@ -8,10 +8,11 @@ export function parseFen(text: string): number {
   return Number.isSafeInteger(fen) && fen > 0 ? fen : 0;
 }
 
-export function formatFen(fen: number): string {
-  const yuan = Math.floor(fen / 100).toString();
-  const decimal = (fen % 100).toString().padStart(2, '0');
-  return '¥' + yuan + '.' + decimal;
+export function formatFen(fen: number | bigint): string {
+  const signedDigits = fen.toString();
+  const negative = signedDigits.startsWith('-');
+  const digits = (negative ? signedDigits.slice(1) : signedDigits).padStart(3, '0');
+  return (negative ? '−¥' : '¥') + digits.slice(0, -2) + '.' + digits.slice(-2);
 }
 
 export function dateKey(date: Date): string {

@@ -3,8 +3,11 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Account, Category, EntryDraft, LedgerEntry } from '../model/Ledger';
 import { LedgerRepository } from '../repository/LedgerRepository';
 import { EntryFilters, hasEntryFilters } from '../service/EntryFilters';
+import { summarizeLedger } from '../service/LedgerOverview';
+import { dateKey } from '../service/LedgerRules';
 import { EntryDetail } from './EntryDetail';
 import { EntryForm } from './EntryForm';
+import { LedgerHome } from './LedgerHome';
 import { TransactionList } from './TransactionList';
 
 enum LedgerTab {
@@ -35,6 +38,7 @@ struct Index {
   @State private accounts: Account[] = [];
   @State private categories: Category[] = [];
   @State private entries: LedgerEntry[] = [];
+  @State private currentMonth: string = dateKey(new Date()).slice(0, 7);
   @State private filters: EntryFilters = new EntryFilters();
   private repository?: LedgerRepository;
   private path: NavPathStack = new NavPathStack();
@@ -47,6 +51,14 @@ struct Index {
       hilog.warn(0x201, 'LifeLedger', 'Unable to read the app version: %{public}s', JSON.stringify(error));
     }
     void this.loadLedger();
+  }
+
+  onPageShow(): void {
+    this.updateCurrentMonth();
+  }
+
+  private updateCurrentMonth(): void {
+    this.currentMonth = dateKey(new Date()).slice(0, 7);
   }
 
   private async loadLedger(): Promise<void> {
@@ -95,6 +107,7 @@ struct Index {
     const remaining = id === undefined ? this.entries : this.entries.filter((entry: LedgerEntry) => entry.id !== id);
     this.entries = remaining.concat(saved).sort((first: LedgerEntry, second: LedgerEntry) =>
       second.occurredOn.localeCompare(first.occurredOn) || second.id - first.id);
+    this.updateCurrentMonth();
     this.path.pop();
   }
 
@@ -105,6 +118,7 @@ struct Index {
     }
     await repository.remove(id);
     this.entries = this.entries.filter((entry: LedgerEntry) => entry.id !== id);
+    this.updateCurrentMonth();
     this.path.pop();
   }
 
@@ -135,7 +149,10 @@ struct Index {
     .backgroundColor(Color.Transparent)
     .accessibilityText(label)
     .accessibilitySelected(this.activeTab === tab)
-    .onClick(() => { this.activeTab = tab; })
+    .onClick(() => {
+      this.updateCurrentMonth();
+      this.activeTab = tab;
+    })
   }
 
   @Builder
@@ -161,22 +178,6 @@ struct Index {
     .accessibilityText('新增账单')
     .enabled(!this.loading && this.loadError === '')
     .onClick(() => this.openEntryForm())
-  }
-
-  @Builder
-  homeSummary() {
-    Column({ space: 12 }) {
-      Text('账本总览').fontSize(15).fontColor('#B7D4E7')
-      Text(this.entries.length === 0 ? '暂无账单' : '已记录 ' + this.entries.length + ' 笔')
-        .fontSize(27).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-      Text(this.entries.length === 0 ? '点下方「记账」，添加第一笔收支。' : '在明细中查看已保存的收支。')
-        .fontSize(14).fontColor('#D6E3EE')
-    }
-    .alignItems(HorizontalAlign.Start)
-    .width('100%')
-    .padding(24)
-    .borderRadius(20)
-    .backgroundColor('#223754')
   }
 
   @Builder
@@ -236,7 +237,13 @@ struct Index {
           Text(this.loadError).fontSize(15).fontColor(INK)
           Button('重试').onClick(() => { void this.loadLedger(); })
         } else if (this.activeTab === LedgerTab.Home) {
-          this.homeSummary()
+          LedgerHome({
+            overview: summarizeLedger(this.entries, this.currentMonth),
+            month: this.currentMonth,
+            accounts: this.accounts,
+            categories: this.categories,
+            onOpen: (id: number) => this.openEntryDetail(id)
+          })
         } else if (this.activeTab === LedgerTab.Transactions) {
           if (this.entries.length === 0 && !hasEntryFilters(this.filters)) {
             this.emptyState('暂无交易记录', '点下方「记账」，记录一笔收入或支出。', $r('sys.symbol.list_bullet'))

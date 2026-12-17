@@ -1,6 +1,6 @@
 import { Account, Category, EntryKind, LedgerEntry } from '../model/Ledger';
 import { EntryFilters, entryMonths, filterEntries, hasEntryFilters } from '../service/EntryFilters';
-import { formatFen } from '../service/LedgerRules';
+import { TransactionRow, transactionRowKey } from './TransactionRow';
 
 const SURFACE = $r('app.color.ledger_surface');
 const INK = $r('app.color.ledger_ink');
@@ -78,39 +78,6 @@ export struct TransactionList {
   }
 
   @Builder
-  transactionRow(entry: LedgerEntry) {
-    Button({ type: ButtonType.Normal }) {
-      Row({ space: 10 }) {
-        Column({ space: 4 }) {
-          Text(this.categories.find((category: Category) => category.id === entry.categoryId)?.name ?? '其他分类')
-            .fontSize(17).fontWeight(FontWeight.Medium).fontColor(INK)
-          Text(entry.occurredOn + '  ' +
-            (this.accounts.find((account: Account) => account.id === entry.accountId)?.name ?? '未知账户'))
-            .fontSize(13).fontColor(MUTED)
-          if (entry.remark) {
-            Text(entry.remark).fontSize(14).fontColor(MUTED).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-
-        Text((entry.kind === EntryKind.Income ? '+' : '−') + formatFen(entry.amountFen))
-          .fontSize(16).fontWeight(FontWeight.Medium).fontColor(entry.kind === EntryKind.Income ? ACCENT : INK)
-        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(13).fontColor([MUTED]).accessibilityLevel('no')
-      }
-      .width('100%')
-      .padding(16)
-    }
-    .width('100%')
-    .padding(0)
-    .borderRadius(14)
-    .backgroundColor(SURFACE)
-    .id('ledger_entry_' + entry.id)
-    .accessibilityDescription('查看账单详情')
-    .onClick(() => this.onOpen(entry.id))
-  }
-
-  @Builder
   results() {
     Row() {
       Text(this.visibleEntries().length + ' 笔账单').id('ledger_result_count').fontSize(14).fontColor(MUTED)
@@ -131,8 +98,14 @@ export struct TransactionList {
     if (this.visibleEntries().length > 0) {
       Column({ space: 10 }) {
         ForEach(this.visibleEntries(), (entry: LedgerEntry) => {
-          this.transactionRow(entry)
-        }, (entry: LedgerEntry) => entry.id.toString())
+          TransactionRow({
+            entry,
+            categoryName: this.categories.find((category: Category) => category.id === entry.categoryId)?.name,
+            accountName: this.accounts.find((account: Account) => account.id === entry.accountId)?.name,
+            controlId: 'ledger_entry_' + entry.id,
+            onOpen: (id: number) => this.onOpen(id)
+          })
+        }, transactionRowKey)
       }
       .width('100%')
     } else {
