@@ -11,6 +11,10 @@
     {
       "name": "EntryAbility_label",
       "value": "智账 LifeLedger"
+    },
+    {
+      "name": "camera_reason",
+      "value": "拍摄账单凭证并保存到应用私有目录"
     }
   ]
 }

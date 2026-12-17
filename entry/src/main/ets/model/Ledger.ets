@@ -21,6 +21,7 @@ export interface EntryDraft {
   accountId: number;
   occurredOn: string;
   remark: string;
+  voucherName?: string;
 }
 
 export interface LedgerEntry extends EntryDraft {

@@ -180,6 +180,19 @@ export default function localUnitTest() {
       expect(hasDraftChanges(original, draft, '12.00')).assertFalse();
     });
 
+    it('includes attaching, replacing and removing a voucher in unsaved changes', 0, () => {
+      const original = makeEntry(1, EntryKind.Expense, 1, '2026-12-17', 'Lunch');
+      const draft = makeEntry(1, EntryKind.Expense, 1, '2026-12-17', 'Lunch');
+      draft.voucherName = 'voucher-1-1.jpg';
+      expect(hasDraftChanges(original, draft, '12.00')).assertTrue();
+      original.voucherName = 'voucher-1-1.jpg';
+      expect(hasDraftChanges(original, draft, '12.00')).assertFalse();
+      draft.voucherName = 'voucher-2-2.jpg';
+      expect(hasDraftChanges(original, draft, '12.00')).assertTrue();
+      draft.voucherName = '';
+      expect(hasDraftChanges(original, draft, '12.00')).assertTrue();
+    });
+
     it('counts invalid entered amounts as unsaved even for a new entry', 0, () => {
       const draft = makeEntry(1, EntryKind.Expense, 1, '2026-12-17', '');
       draft.amountFen = 0;

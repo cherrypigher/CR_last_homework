@@ -8,5 +8,6 @@ export function editableAmount(amountFen: number): string {
 export function hasDraftChanges(original: EntryDraft, draft: EntryDraft, amountText: string): boolean {
   return (draft.amountFen === 0 && amountText.trim() !== '') || original.amountFen !== draft.amountFen ||
     original.kind !== draft.kind || original.categoryId !== draft.categoryId || original.accountId !== draft.accountId ||
-    original.occurredOn !== draft.occurredOn || original.remark !== draft.remark;
+    original.occurredOn !== draft.occurredOn || original.remark !== draft.remark ||
+    (original.voucherName ?? '') !== (draft.voucherName ?? '');
 }

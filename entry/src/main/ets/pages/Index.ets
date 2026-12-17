@@ -12,6 +12,8 @@ import { EntryForm } from './EntryForm';
 import { LedgerHome } from './LedgerHome';
 import { LedgerStatistics } from './LedgerStatistics';
 import { TransactionList } from './TransactionList';
+import { VoucherCamera, VOUCHER_CAMERA_ROUTE } from './VoucherCamera';
+import { VoucherPreview, VOUCHER_PREVIEW_ROUTE } from './VoucherPreview';
 
 enum LedgerTab {
   Home,
@@ -131,7 +133,6 @@ struct Index {
     this.entries = remaining.concat(saved).sort((first: LedgerEntry, second: LedgerEntry) =>
       second.occurredOn.localeCompare(first.occurredOn) || second.id - first.id);
     this.updateCurrentMonth();
-    this.path.pop();
   }
 
   private async deleteEntry(id: number): Promise<void> {
@@ -318,6 +319,10 @@ struct Index {
         editing: name === EDIT_ENTRY_ROUTE,
         onSave: (draft: EntryDraft, id?: number) => this.saveEntry(draft, id)
       })
+    } else if (name === VOUCHER_CAMERA_ROUTE) {
+      VoucherCamera()
+    } else if (name === VOUCHER_PREVIEW_ROUTE) {
+      VoucherPreview()
     } else if (name === BUDGET_ROUTE) {
       BudgetPage({
         initialMonth: this.currentMonth,

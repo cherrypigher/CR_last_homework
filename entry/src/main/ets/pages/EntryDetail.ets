@@ -3,6 +3,8 @@ import { Account, Category, EntryKind, LedgerEntry } from '../model/Ledger';
 import { LedgerRepository } from '../repository/LedgerRepository';
 import { formatFen } from '../service/LedgerRules';
 
+import { VoucherImage, VOUCHER_PREVIEW_ROUTE } from './VoucherPreview';
+
 const CANVAS = $r('app.color.ledger_canvas');
 const SURFACE = $r('app.color.ledger_surface');
 const INK = $r('app.color.ledger_ink');
@@ -24,6 +26,7 @@ export struct EntryDetail {
   @State private deleting: boolean = false;
   @State private deleteError: string = '';
   private entryId: number = 0;
+  private path?: NavPathStack;
 
   private async loadEntry(): Promise<void> {
     this.loading = true;
@@ -107,6 +110,32 @@ export struct EntryDetail {
   }
 
   @Builder
+  voucher() {
+    Column({ space: 8 }) {
+      Text('拍照凭证').fontSize(13).fontColor(MUTED)
+      Button({ type: ButtonType.Normal }) {
+        VoucherImage({ name: this.entry?.voucherName ?? '', controlId: 'detail_voucher_image' })
+      }
+      .id('detail_voucher_preview')
+      .accessibilityText('查看账单凭证')
+      .width('100%')
+      .height(176)
+      .padding(0)
+      .borderRadius(12)
+      .clip(true)
+      .enabled(!this.deleting)
+      .onClick(() => {
+        const name = this.entry?.voucherName;
+        if (name) {
+          this.path?.pushPath({ name: VOUCHER_PREVIEW_ROUTE, param: name });
+        }
+      })
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
   details() {
     Column({ space: 20 }) {
       Column({ space: 6 }) {
@@ -131,6 +160,9 @@ export struct EntryDetail {
         this.accounts.find((account: Account) => account.id === this.entry?.accountId)?.name ?? '未知账户')
       this.field('交易日期', () => this.entry?.occurredOn ?? '')
       this.field('备注', () => this.entry?.remark || '无备注')
+      if (this.entry?.voucherName) {
+        this.voucher()
+      }
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
@@ -166,6 +198,7 @@ export struct EntryDetail {
     .title('账单详情')
     .backgroundColor(CANVAS)
     .onReady((context: NavDestinationContext) => {
+      this.path = context.pathStack;
       if (typeof context.pathInfo.param === 'number' && Number.isSafeInteger(context.pathInfo.param) &&
         context.pathInfo.param > 0) {
         this.entryId = context.pathInfo.param;

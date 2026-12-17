@@ -2,7 +2,10 @@ import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { Account, Category, EntryDraft, EntryKind, LedgerEntry, LedgerSnapshot, MonthlyBudget } from '../model/Ledger';
 
-const SELECT_ENTRIES = 'SELECT id, kind, amount_fen, category_id, account_id, occurred_on, remark FROM ledger_entries';
+import { VoucherFiles } from '../service/VoucherFiles';
+
+const SELECT_ENTRIES = 'SELECT id, kind, amount_fen, category_id, account_id, occurred_on, remark, ' +
+  'voucher_name FROM ledger_entries';
 
 const ACCOUNTS: Account[] = [
   { id: 1, name: '现金' },
@@ -28,8 +31,11 @@ const CATEGORIES: Category[] = [
 export class LedgerRepository {
   private store: relationalStore.RdbStore;
 
-  private constructor(store: relationalStore.RdbStore) {
+  private vouchers: VoucherFiles;
+
+  private constructor(store: relationalStore.RdbStore, filesDir: string) {
     this.store = store;
+    this.vouchers = new VoucherFiles(filesDir);
   }
 
   static async open(context: common.UIAbilityContext): Promise<LedgerRepository> {
@@ -46,7 +52,26 @@ export class LedgerRepository {
         'amount_fen INTEGER NOT NULL CHECK(amount_fen BETWEEN 1 AND 9007199254740991))');
       store.version = 2;
     }
-    return new LedgerRepository(store);
+    if (store.version < 3) {
+      await LedgerRepository.addVoucherColumn(store);
+      store.version = 3;
+    }
+    return new LedgerRepository(store, context.filesDir);
+  }
+
+  private static async addVoucherColumn(store: relationalStore.RdbStore): Promise<void> {
+    // The schema change may already be committed if the process stopped before updating the version.
+    const columns = await store.querySql('PRAGMA table_info(ledger_entries)');
+    try {
+      while (columns.goToNextRow()) {
+        if (columns.getString(1) === 'voucher_name') {
+          return;
+        }
+      }
+    } finally {
+      columns.close();
+    }
+    await store.executeSql("ALTER TABLE ledger_entries ADD COLUMN voucher_name TEXT NOT NULL DEFAULT ''");
   }
 
   private static async createInitialSchema(store: relationalStore.RdbStore): Promise<void> {
@@ -148,7 +173,8 @@ export class LedgerRepository {
       categoryId: rows.getLong(3),
       accountId: rows.getLong(4),
       occurredOn: rows.getString(5),
-      remark: rows.getString(6)
+      remark: rows.getString(6),
+      voucherName: rows.getString(7)
     };
   }
 
@@ -159,21 +185,29 @@ export class LedgerRepository {
       category_id: draft.categoryId,
       account_id: draft.accountId,
       occurred_on: draft.occurredOn,
-      remark: draft.remark
+      remark: draft.remark,
+      voucher_name: draft.voucherName ?? ''
     };
   }
 
   async update(id: number, draft: EntryDraft): Promise<LedgerEntry> {
+    const previousVoucher = (await this.findById(id))?.voucherName ?? '';
     const target = new relationalStore.RdbPredicates('ledger_entries').equalTo('id', id);
     if (await this.store.update(LedgerRepository.entryValues(draft), target) !== 1) {
       throw new Error('Ledger entry was not updated.');
+    }
+    if (previousVoucher !== (draft.voucherName ?? '')) {
+      this.vouchers.remove(previousVoucher);
     }
     return LedgerRepository.withId(id, draft);
   }
 
   async remove(id: number): Promise<void> {
+    const previousVoucher = (await this.findById(id))?.voucherName ?? '';
     const target = new relationalStore.RdbPredicates('ledger_entries').equalTo('id', id);
-    await this.store.delete(target);
+    if (await this.store.delete(target) === 1) {
+      this.vouchers.remove(previousVoucher);
+    }
   }
 
   async add(draft: EntryDraft): Promise<LedgerEntry> {
@@ -189,7 +223,8 @@ export class LedgerRepository {
       categoryId: draft.categoryId,
       accountId: draft.accountId,
       occurredOn: draft.occurredOn,
-      remark: draft.remark
+      remark: draft.remark,
+      voucherName: draft.voucherName ?? ''
     };
   }
 }
