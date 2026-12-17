@@ -1,11 +1,12 @@
 import { bundleManager, common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { Account, Category, EntryDraft, LedgerEntry } from '../model/Ledger';
+import { Account, Category, EntryDraft, LedgerEntry, MonthlyBudget } from '../model/Ledger';
 import { LedgerRepository } from '../repository/LedgerRepository';
 import { EntryFilters, hasEntryFilters } from '../service/EntryFilters';
 import { summarizeLedger } from '../service/LedgerOverview';
 import { dateKey } from '../service/LedgerRules';
 import { summarizeMonth } from '../service/MonthlyStatistics';
+import { BudgetPage } from './BudgetPage';
 import { EntryDetail } from './EntryDetail';
 import { EntryForm } from './EntryForm';
 import { LedgerHome } from './LedgerHome';
@@ -29,6 +30,7 @@ const TAB_TITLES: string[] = ['智账 LifeLedger', '明细', '统计', '我的']
 const NEW_ENTRY_ROUTE = 'new-entry';
 const ENTRY_DETAIL_ROUTE = 'entry-detail';
 const EDIT_ENTRY_ROUTE = 'edit-entry';
+const BUDGET_ROUTE = 'budget';
 
 @Entry
 @Component
@@ -40,6 +42,7 @@ struct Index {
   @State private accounts: Account[] = [];
   @State private categories: Category[] = [];
   @State private entries: LedgerEntry[] = [];
+  @State private budgets: MonthlyBudget[] = [];
   @State private currentMonth: string = dateKey(new Date()).slice(0, 7);
   @State private statisticsMonth: string = '';
   @State private filters: EntryFilters = new EntryFilters();
@@ -74,6 +77,7 @@ struct Index {
       this.accounts = snapshot.accounts;
       this.categories = snapshot.categories;
       this.entries = snapshot.entries;
+      this.budgets = snapshot.budgets;
       this.repository = repository;
     } catch (error) {
       hilog.error(0x201, 'LifeLedger', 'Unable to open the ledger: %{public}s', JSON.stringify(error));
@@ -81,6 +85,22 @@ struct Index {
     } finally {
       this.loading = false;
     }
+  }
+
+  private openBudget(): void {
+    if (this.repository && this.path.size() === 0) {
+      this.updateCurrentMonth();
+      this.path.pushPath({ name: BUDGET_ROUTE });
+    }
+  }
+
+  private async saveBudget(budget: MonthlyBudget): Promise<void> {
+    const repository = this.repository;
+    if (!repository) {
+      throw new Error('Ledger repository is unavailable.');
+    }
+    await repository.saveBudget(budget);
+    this.budgets = this.budgets.filter((item: MonthlyBudget) => item.month !== budget.month).concat(budget);
   }
 
   private openEntryForm(): void {
@@ -245,6 +265,8 @@ struct Index {
             month: this.currentMonth,
             accounts: this.accounts,
             categories: this.categories,
+            budgetFen: this.budgets.find((budget: MonthlyBudget) => budget.month === this.currentMonth)?.amountFen ?? 0,
+            onOpenBudget: () => this.openBudget(),
             onOpen: (id: number) => this.openEntryDetail(id)
           })
         } else if (this.activeTab === LedgerTab.Transactions) {
@@ -268,6 +290,15 @@ struct Index {
           })
         } else {
           this.profileSummary()
+          Button('管理预算', { type: ButtonType.Normal })
+            .id('profile_open_budget')
+            .width('100%')
+            .height(48)
+            .borderRadius(14)
+            .fontColor(ACCENT)
+            .backgroundColor(ACCENT_SURFACE)
+            .enabled(!this.loading && this.loadError === '')
+            .onClick(() => this.openBudget())
         }
       }
       .width('100%')
@@ -286,6 +317,13 @@ struct Index {
         categories: this.categories,
         editing: name === EDIT_ENTRY_ROUTE,
         onSave: (draft: EntryDraft, id?: number) => this.saveEntry(draft, id)
+      })
+    } else if (name === BUDGET_ROUTE) {
+      BudgetPage({
+        initialMonth: this.currentMonth,
+        budgets: this.budgets,
+        entries: this.entries,
+        onSave: (budget: MonthlyBudget) => this.saveBudget(budget)
       })
     } else if (name === ENTRY_DETAIL_ROUTE) {
       EntryDetail({

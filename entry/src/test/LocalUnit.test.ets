@@ -6,6 +6,7 @@ import { EntryFilters, entryMonths, filterEntries } from '../main/ets/service/En
 import { editableAmount, hasDraftChanges } from '../main/ets/service/EntryFormRules';
 import { summarizeLedger } from '../main/ets/service/LedgerOverview';
 import { shiftMonth, summarizeMonth } from '../main/ets/service/MonthlyStatistics';
+import { budgetUsage, BudgetStatus } from '../main/ets/service/MonthlyBudgetRules';
 
 function makeEntry(id: number, kind: EntryKind, categoryId: number, date: string, remark: string): LedgerEntry {
   return { id, kind, amountFen: 1200, accountId: 1, categoryId, occurredOn: date, remark };
@@ -50,6 +51,25 @@ export default function localUnitTest() {
     it('shows both fen digits when displaying saved amounts', 0, () => {
       expect(formatFen(5)).assertEqual('¥0.05');
       expect(formatFen(1000)).assertEqual('¥10.00');
+    });
+  });
+
+  describe('MonthlyBudget', () => {
+    it('distinguishes the four spending boundaries for a 1000 yuan budget', 0, () => {
+      expect(budgetUsage(100000, BigInt(79900)).status).assertEqual(BudgetStatus.Normal);
+      expect(budgetUsage(100000, BigInt(80000)).status).assertEqual(BudgetStatus.NearLimit);
+      expect(budgetUsage(100000, BigInt(100000)).status).assertEqual(BudgetStatus.UsedUp);
+      expect(budgetUsage(100000, BigInt(100100)).status).assertEqual(BudgetStatus.Exceeded);
+    });
+
+    it('classifies exact cents before rounding display and caps only the progress bar', 0, () => {
+      expect(budgetUsage(100000, BigInt(79999)).status).assertEqual(BudgetStatus.Normal);
+      expect(budgetUsage(100000, BigInt(99999)).status).assertEqual(BudgetStatus.NearLimit);
+      const exceeded = budgetUsage(100000, BigInt(100001));
+      expect(exceeded.status).assertEqual(BudgetStatus.Exceeded);
+      expect(exceeded.progress).assertEqual(100);
+      expect(budgetUsage(0, BigInt(500)).status).assertEqual(BudgetStatus.Unset);
+      expect(budgetUsage(50, BigInt(0)).progress).assertEqual(0);
     });
   });
 

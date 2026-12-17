@@ -1,6 +1,8 @@
 import { Account, Category, LedgerEntry } from '../model/Ledger';
 import { LedgerOverview } from '../service/LedgerOverview';
 import { formatFen } from '../service/LedgerRules';
+import { budgetUsage } from '../service/MonthlyBudgetRules';
+import { BudgetProgress } from './BudgetProgress';
 import { TransactionRow, transactionRowKey } from './TransactionRow';
 
 const STATEMENT = '#223754';
@@ -9,6 +11,7 @@ const STATEMENT_RULE = '#637790';
 const SURFACE = $r('app.color.ledger_surface');
 const INK = $r('app.color.ledger_ink');
 const MUTED = $r('app.color.ledger_muted');
+const ACCENT = $r('app.color.ledger_accent');
 
 @Component
 struct MonthlyTotal {
@@ -40,6 +43,8 @@ export struct LedgerHome {
   @Prop month: string = '';
   @Prop accounts: Account[] = [];
   @Prop categories: Category[] = [];
+  @Prop budgetFen: number = 0;
+  onOpenBudget: () => void = () => {};
   onOpen: (id: number) => void = () => {};
 
   @Builder
@@ -82,6 +87,29 @@ export struct LedgerHome {
   }
 
   @Builder
+  budgetCard() {
+    Column({ space: 6 }) {
+      Row() {
+        Text('本月预算').fontSize(18).fontWeight(FontWeight.Bold).fontColor(INK).layoutWeight(1)
+        Button('管理预算', { type: ButtonType.Normal })
+          .id('home_open_budget')
+          .height(44)
+          .padding({ left: 8, right: 0 })
+          .backgroundColor(Color.Transparent)
+          .fontColor(ACCENT)
+          .fontSize(14)
+          .onClick(() => this.onOpenBudget())
+      }
+      .width('100%')
+      BudgetProgress({ controlPrefix: 'home_budget', usage: budgetUsage(this.budgetFen, this.overview.expenseFen) })
+    }
+    .width('100%')
+    .padding({ left: 18, right: 18, top: 6, bottom: 16 })
+    .borderRadius(18)
+    .backgroundColor(SURFACE)
+  }
+
+  @Builder
   recentTransactions() {
     Column({ space: 10 }) {
       Text('最近交易').fontSize(20).fontWeight(FontWeight.Bold).fontColor(INK)
@@ -114,6 +142,7 @@ export struct LedgerHome {
   build() {
     Column({ space: 22 }) {
       this.statement()
+      this.budgetCard()
       this.recentTransactions()
     }
     .width('100%')

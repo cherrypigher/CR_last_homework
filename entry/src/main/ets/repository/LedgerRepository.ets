@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
-import { Account, Category, EntryDraft, EntryKind, LedgerEntry, LedgerSnapshot } from '../model/Ledger';
+import { Account, Category, EntryDraft, EntryKind, LedgerEntry, LedgerSnapshot, MonthlyBudget } from '../model/Ledger';
 
 const SELECT_ENTRIES = 'SELECT id, kind, amount_fen, category_id, account_id, occurred_on, remark FROM ledger_entries';
 
@@ -39,6 +39,12 @@ export class LedgerRepository {
     });
     if (store.version === 0) {
       await LedgerRepository.createInitialSchema(store);
+    }
+    if (store.version < 2) {
+      await store.executeSql('CREATE TABLE IF NOT EXISTS monthly_budgets (' +
+        "month TEXT NOT NULL PRIMARY KEY CHECK(month GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'), " +
+        'amount_fen INTEGER NOT NULL CHECK(amount_fen BETWEEN 1 AND 9007199254740991))');
+      store.version = 2;
     }
     return new LedgerRepository(store);
   }
@@ -108,7 +114,21 @@ export class LedgerRepository {
       rows.close();
     }
 
-    return { accounts, categories, entries };
+    const budgets: MonthlyBudget[] = [];
+    const budgetRows = await this.store.querySql('SELECT month, amount_fen FROM monthly_budgets');
+    try {
+      while (budgetRows.goToNextRow()) {
+        budgets.push({ month: budgetRows.getString(0), amountFen: budgetRows.getLong(1) });
+      }
+    } finally {
+      budgetRows.close();
+    }
+    return { accounts, categories, entries, budgets };
+  }
+
+  async saveBudget(budget: MonthlyBudget): Promise<void> {
+    await this.store.executeSql('INSERT OR REPLACE INTO monthly_budgets (month, amount_fen) VALUES (?, ?)',
+      [budget.month, budget.amountFen]);
   }
 
   async findById(id: number): Promise<LedgerEntry | undefined> {

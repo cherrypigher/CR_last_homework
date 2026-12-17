@@ -27,8 +27,14 @@ export interface LedgerEntry extends EntryDraft {
   id: number;
 }
 
+export interface MonthlyBudget {
+  month: string;
+  amountFen: number;
+}
+
 export interface LedgerSnapshot {
   accounts: Account[];
   categories: Category[];
   entries: LedgerEntry[];
+  budgets: MonthlyBudget[];
 }
