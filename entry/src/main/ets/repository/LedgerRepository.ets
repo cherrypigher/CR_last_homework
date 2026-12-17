@@ -2,6 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { Account, Category, EntryDraft, EntryKind, LedgerEntry, LedgerSnapshot } from '../model/Ledger';
 
+const SELECT_ENTRIES = 'SELECT id, kind, amount_fen, category_id, account_id, occurred_on, remark FROM ledger_entries';
+
 const ACCOUNTS: Account[] = [
   { id: 1, name: '现金' },
   { id: 2, name: '银行卡' },
@@ -97,26 +99,37 @@ export class LedgerRepository {
       categoryRows.close();
     }
 
-    const entryRows = await this.store.querySql(
-      'SELECT id, kind, amount_fen, category_id, account_id, occurred_on, remark ' +
-      'FROM ledger_entries ORDER BY occurred_on DESC, id DESC');
+    const rows = await this.store.querySql(SELECT_ENTRIES + ' ORDER BY occurred_on DESC, id DESC');
     try {
-      while (entryRows.goToNextRow()) {
-        entries.push({
-          id: entryRows.getLong(0),
-          kind: entryRows.getString(1) === EntryKind.Income ? EntryKind.Income : EntryKind.Expense,
-          amountFen: entryRows.getLong(2),
-          categoryId: entryRows.getLong(3),
-          accountId: entryRows.getLong(4),
-          occurredOn: entryRows.getString(5),
-          remark: entryRows.getString(6)
-        });
+      while (rows.goToNextRow()) {
+        entries.push(LedgerRepository.readEntry(rows));
       }
     } finally {
-      entryRows.close();
+      rows.close();
     }
 
     return { accounts, categories, entries };
+  }
+
+  async findById(id: number): Promise<LedgerEntry | undefined> {
+    const rows = await this.store.querySql(SELECT_ENTRIES + ' WHERE id = ?', [id]);
+    try {
+      return rows.goToNextRow() ? LedgerRepository.readEntry(rows) : undefined;
+    } finally {
+      rows.close();
+    }
+  }
+
+  private static readEntry(rows: relationalStore.ResultSet): LedgerEntry {
+    return {
+      id: rows.getLong(0),
+      kind: rows.getString(1) === EntryKind.Income ? EntryKind.Income : EntryKind.Expense,
+      amountFen: rows.getLong(2),
+      categoryId: rows.getLong(3),
+      accountId: rows.getLong(4),
+      occurredOn: rows.getString(5),
+      remark: rows.getString(6)
+    };
   }
 
   async add(draft: EntryDraft): Promise<LedgerEntry> {

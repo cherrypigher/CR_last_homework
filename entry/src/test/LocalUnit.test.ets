@@ -1,5 +1,32 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { formatFen, parseFen } from '../main/ets/service/LedgerRules';
+import { Category, EntryKind, LedgerEntry } from '../main/ets/model/Ledger';
+import { EntryFilters, entryMonths, filterEntries } from '../main/ets/service/EntryFilters';
+
+function makeEntry(id: number, kind: EntryKind, categoryId: number, date: string, remark: string): LedgerEntry {
+  return { id, kind, amountFen: 1200, accountId: 1, categoryId, occurredOn: date, remark };
+}
+
+const categories: Category[] = [
+  { id: 1, name: '餐饮', kind: EntryKind.Expense },
+  { id: 2, name: '交通', kind: EntryKind.Expense },
+  { id: 9, name: '工资', kind: EntryKind.Income },
+  { id: 8, name: '其他', kind: EntryKind.Expense },
+  { id: 11, name: '其他', kind: EntryKind.Income }
+];
+
+const entries: LedgerEntry[] = [
+  makeEntry(6, EntryKind.Expense, 1, '2026-12-17', 'Lunch at school'),
+  makeEntry(5, EntryKind.Expense, 2, '2026-12-17', 'Lunch trip'),
+  makeEntry(4, EntryKind.Income, 9, '2026-12-16', 'Lunch subsidy'),
+  makeEntry(3, EntryKind.Expense, 1, '2026-11-26', 'Lunch again'),
+  makeEntry(2, EntryKind.Income, 11, '2026-11-26', ''),
+  makeEntry(1, EntryKind.Expense, 8, '2026-11-26', '')
+];
+
+function matchingIds(filters: EntryFilters): string {
+  return filterEntries(entries, categories, filters).map((entry: LedgerEntry) => entry.id).join(',');
+}
 
 export default function localUnitTest() {
   describe('LedgerAmount', () => {
@@ -19,6 +46,50 @@ export default function localUnitTest() {
     it('shows both fen digits when displaying saved amounts', 0, () => {
       expect(formatFen(5)).assertEqual('¥0.05');
       expect(formatFen(1000)).assertEqual('¥10.00');
+    });
+  });
+
+  describe('LedgerEntryFilters', () => {
+    it('keeps the date and ID order from the ledger when no filters are set', 0, () => {
+      expect(matchingIds(new EntryFilters())).assertEqual('6,5,4,3,2,1');
+    });
+
+    it('offers each recorded month once, newest first', 0, () => {
+      expect(entryMonths(entries.slice().reverse()).join(',')).assertEqual('2026-12,2026-11');
+      expect(entryMonths([]).length).assertEqual(0);
+    });
+
+    it('combines month, type, category and a trimmed, case-insensitive remark search', 0, () => {
+      const filters = new EntryFilters();
+      filters.month = '2026-12';
+      filters.kind = EntryKind.Expense;
+      filters.categoryId = 1;
+      filters.keyword = '  lUnCh  ';
+      expect(matchingIds(filters)).assertEqual('6');
+      filters.categoryId = 0;
+      expect(matchingIds(filters)).assertEqual('6,5');
+      filters.kind = undefined;
+      expect(matchingIds(filters)).assertEqual('6,5,4');
+      filters.month = '';
+      expect(matchingIds(filters)).assertEqual('6,5,4,3');
+    });
+
+    it('matches category text and distinguishes categories with the same name by ID', 0, () => {
+      const filters = new EntryFilters();
+      filters.keyword = '餐饮';
+      expect(matchingIds(filters)).assertEqual('6,3');
+      filters.keyword = '其他';
+      expect(matchingIds(filters)).assertEqual('2,1');
+      filters.categoryId = 11;
+      expect(matchingIds(filters)).assertEqual('2');
+    });
+
+    it('returns no matches for a missing keyword and ignores a whitespace-only keyword', 0, () => {
+      const filters = new EntryFilters();
+      filters.keyword = '未记录的备注';
+      expect(matchingIds(filters)).assertEqual('');
+      filters.keyword = '   ';
+      expect(matchingIds(filters)).assertEqual('6,5,4,3,2,1');
     });
   });
 }

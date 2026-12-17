@@ -1,0 +1,111 @@
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { Account, Category, EntryKind, LedgerEntry } from '../model/Ledger';
+import { LedgerRepository } from '../repository/LedgerRepository';
+import { formatFen } from '../service/LedgerRules';
+
+const CANVAS = $r('app.color.ledger_canvas');
+const SURFACE = $r('app.color.ledger_surface');
+const INK = $r('app.color.ledger_ink');
+const MUTED = $r('app.color.ledger_muted');
+const ACCENT = $r('app.color.ledger_accent');
+
+@Component
+export struct EntryDetail {
+  @Prop accounts: Account[] = [];
+  @Prop categories: Category[] = [];
+  repository?: LedgerRepository;
+  @State private entry?: LedgerEntry = undefined;
+  @State private loading: boolean = true;
+  @State private failed: boolean = false;
+  private entryId: number = 0;
+
+  private async loadEntry(): Promise<void> {
+    this.loading = true;
+    this.failed = false;
+    try {
+      this.entry = await this.repository?.findById(this.entryId);
+    } catch (error) {
+      hilog.error(0x201, 'LifeLedger', 'Unable to read entry: %{public}s', JSON.stringify(error));
+      this.failed = true;
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  @Builder
+  field(label: string, value: string) {
+    Column({ space: 6 }) {
+      Text(label).fontSize(13).fontColor(MUTED)
+      Text(value).fontSize(16).fontColor(INK).width('100%')
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  details(entry: LedgerEntry) {
+    Column({ space: 20 }) {
+      Column({ space: 6 }) {
+        Text(entry.kind === EntryKind.Income ? '收入' : '支出').fontSize(15).fontColor(MUTED)
+        Text((entry.kind === EntryKind.Income ? '+' : '−') + formatFen(entry.amountFen))
+          .id('detail_amount')
+          .fontSize(34)
+          .minFontSize(20)
+          .maxFontSize(34)
+          .maxLines(1)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(entry.kind === EntryKind.Income ? ACCENT : INK)
+          .width('100%')
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+
+      Divider().color(CANVAS)
+      this.field('分类', this.categories.find((category: Category) => category.id === entry.categoryId)?.name ?? '其他分类')
+      this.field('账户', this.accounts.find((account: Account) => account.id === entry.accountId)?.name ?? '未知账户')
+      this.field('交易日期', entry.occurredOn)
+      this.field('备注', entry.remark || '无备注')
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding(20)
+    .borderRadius(20)
+    .backgroundColor(SURFACE)
+  }
+
+  build() {
+    NavDestination() {
+      Scroll() {
+        Column({ space: 12 }) {
+          if (this.loading) {
+            Text('正在读取账单…').fontSize(15).fontColor(MUTED)
+          } else if (this.failed) {
+            Text('无法读取这笔账单。').fontSize(15).fontColor(INK)
+            Button('重试').onClick(() => { void this.loadEntry(); })
+          } else if (this.entry) {
+            this.details(this.entry)
+          } else {
+            Text('找不到这笔账单。').fontSize(15).fontColor(INK)
+          }
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        .padding({ top: 16, right: 24, bottom: 24, left: 24 })
+      }
+      .align(Alignment.Top)
+      .width('100%')
+      .height('100%')
+    }
+    .title('账单详情')
+    .backgroundColor(CANVAS)
+    .onReady((context: NavDestinationContext) => {
+      if (typeof context.pathInfo.param === 'number' && Number.isSafeInteger(context.pathInfo.param) &&
+        context.pathInfo.param > 0) {
+        this.entryId = context.pathInfo.param;
+        void this.loadEntry();
+      } else {
+        this.loading = false;
+      }
+    })
+  }
+}

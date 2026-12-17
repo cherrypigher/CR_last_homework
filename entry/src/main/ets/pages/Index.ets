@@ -1,9 +1,11 @@
 import { bundleManager, common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { Account, Category, EntryDraft, EntryKind, LedgerEntry } from '../model/Ledger';
+import { Account, Category, EntryDraft, LedgerEntry } from '../model/Ledger';
 import { LedgerRepository } from '../repository/LedgerRepository';
-import { formatFen } from '../service/LedgerRules';
+import { EntryFilters } from '../service/EntryFilters';
+import { EntryDetail } from './EntryDetail';
 import { EntryForm } from './EntryForm';
+import { TransactionList } from './TransactionList';
 
 enum LedgerTab {
   Home,
@@ -20,6 +22,7 @@ const ACCENT = $r('app.color.ledger_accent');
 const ACCENT_SURFACE = $r('app.color.ledger_accent_surface');
 const TAB_TITLES: string[] = ['智账 LifeLedger', '明细', '统计', '我的'];
 const NEW_ENTRY_ROUTE = 'new-entry';
+const ENTRY_DETAIL_ROUTE = 'entry-detail';
 
 @Entry
 @Component
@@ -31,6 +34,7 @@ struct Index {
   @State private accounts: Account[] = [];
   @State private categories: Category[] = [];
   @State private entries: LedgerEntry[] = [];
+  @State private filters: EntryFilters = new EntryFilters();
   private repository?: LedgerRepository;
   private path: NavPathStack = new NavPathStack();
 
@@ -66,6 +70,12 @@ struct Index {
   private openEntryForm(): void {
     if (this.repository && this.path.size() === 0) {
       this.path.pushPath({ name: NEW_ENTRY_ROUTE });
+    }
+  }
+
+  private openEntryDetail(id: number): void {
+    if (this.repository && this.path.size() === 0) {
+      this.path.pushPath({ name: ENTRY_DETAIL_ROUTE, param: id });
     }
   }
 
@@ -152,32 +162,6 @@ struct Index {
   }
 
   @Builder
-  transactionRow(entry: LedgerEntry) {
-    Row({ space: 12 }) {
-      Column({ space: 4 }) {
-        Text(this.categories.find((category: Category) => category.id === entry.categoryId)?.name ?? '其他分类')
-          .fontSize(17).fontWeight(FontWeight.Medium).fontColor(INK)
-        Text(entry.occurredOn + '  ' +
-          (this.accounts.find((account: Account) => account.id === entry.accountId)?.name ?? '未知账户'))
-          .fontSize(13).fontColor(MUTED)
-        if (entry.remark) {
-          Text(entry.remark).fontSize(14).fontColor(MUTED)
-        }
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-
-      Text((entry.kind === EntryKind.Income ? '+' : '−') + formatFen(entry.amountFen))
-        .fontSize(16).fontWeight(FontWeight.Medium).fontColor(entry.kind === EntryKind.Income ? ACCENT : INK)
-    }
-    .width('100%')
-    .padding(16)
-    .borderRadius(14)
-    .backgroundColor(SURFACE)
-    .id('ledger_entry_' + entry.id)
-  }
-
-  @Builder
   emptyState(message: string, detail: string, icon: Resource) {
     Column({ space: 12 }) {
       Stack({ alignContent: Alignment.Center }) {
@@ -239,12 +223,13 @@ struct Index {
           if (this.entries.length === 0) {
             this.emptyState('暂无交易记录', '点下方「记账」，记录一笔收入或支出。', $r('sys.symbol.list_bullet'))
           } else {
-            Column({ space: 10 }) {
-              ForEach(this.entries, (entry: LedgerEntry) => {
-                this.transactionRow(entry)
-              }, (entry: LedgerEntry) => entry.id.toString())
-            }
-            .width('100%')
+            TransactionList({
+              entries: this.entries,
+              accounts: this.accounts,
+              categories: this.categories,
+              filters: this.filters,
+              onOpen: (id: number) => this.openEntryDetail(id)
+            })
           }
         } else if (this.activeTab === LedgerTab.Statistics) {
           this.emptyState('暂无统计数据', '有支出记录后可查看分类占比。', $r('sys.symbol.histogram'))
@@ -268,6 +253,8 @@ struct Index {
         categories: this.categories,
         onSave: (draft: EntryDraft) => this.saveEntry(draft)
       })
+    } else if (name === ENTRY_DETAIL_ROUTE) {
+      EntryDetail({ accounts: this.accounts, categories: this.categories, repository: this.repository })
     }
   }
 
