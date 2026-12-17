@@ -5,6 +5,7 @@ import { EntryFilters, entryMonths, filterEntries } from '../main/ets/service/En
 
 import { editableAmount, hasDraftChanges } from '../main/ets/service/EntryFormRules';
 import { summarizeLedger } from '../main/ets/service/LedgerOverview';
+import { shiftMonth, summarizeMonth } from '../main/ets/service/MonthlyStatistics';
 
 function makeEntry(id: number, kind: EntryKind, categoryId: number, date: string, remark: string): LedgerEntry {
   return { id, kind, amountFen: 1200, accountId: 1, categoryId, occurredOn: date, remark };
@@ -49,6 +50,61 @@ export default function localUnitTest() {
     it('shows both fen digits when displaying saved amounts', 0, () => {
       expect(formatFen(5)).assertEqual('¥0.05');
       expect(formatFen(1000)).assertEqual('¥10.00');
+    });
+  });
+
+  describe('LedgerMonthlyStatistics', () => {
+    it('moves between adjacent months even at a year boundary', 0, () => {
+      expect(shiftMonth('2026-12', 1)).assertEqual('2027-01');
+      expect(shiftMonth('2027-01', -1)).assertEqual('2026-12');
+      expect(shiftMonth('2027-03', -1)).assertEqual('2027-02');
+    });
+
+    it('groups only expenses from the selected month and ranks them by amount', 0, () => {
+      const first = makeEntry(7, EntryKind.Expense, 1, '2026-12-17', '');
+      const second = makeEntry(8, EntryKind.Expense, 1, '2026-12-18', '');
+      const summary = summarizeMonth(entries.concat(first, second), '2026-12');
+      expect(summary.entryCount).assertEqual(5);
+      expect(formatFen(summary.incomeFen)).assertEqual('¥12.00');
+      expect(formatFen(summary.expenseFen)).assertEqual('¥48.00');
+      expect(formatFen(summary.netFen)).assertEqual('−¥36.00');
+      expect(summary.categories.length).assertEqual(2);
+      expect(summary.categories[0].categoryId).assertEqual(1);
+      expect(formatFen(summary.categories[0].amountFen)).assertEqual('¥36.00');
+      expect(summary.categories[0].shareTenths).assertEqual(750);
+      expect(summary.categories[1].categoryId).assertEqual(2);
+      expect(summary.categories[1].shareTenths).assertEqual(250);
+    });
+
+    it('keeps exact amounts and rounds a category share to one decimal place', 0, () => {
+      const cafeteria = makeEntry(1, EntryKind.Expense, 1, '2026-12-17', '');
+      const bus = makeEntry(2, EntryKind.Expense, 2, '2026-12-17', '');
+      cafeteria.amountFen = Number.MAX_SAFE_INTEGER;
+      bus.amountFen = 2;
+      const exact = summarizeMonth([cafeteria, bus], '2026-12');
+      expect(formatFen(exact.expenseFen)).assertEqual('¥90071992547409.93');
+      cafeteria.amountFen = 2;
+      bus.amountFen = 1;
+      const thirds = summarizeMonth([bus, cafeteria], '2026-12');
+      expect(thirds.categories[0].shareTenths).assertEqual(667);
+      expect(thirds.categories[1].shareTenths).assertEqual(333);
+    });
+
+    it('reflects both affected months when an expense moves and reports empty months', 0, () => {
+      const trip = makeEntry(1, EntryKind.Expense, 2, '2026-12-17', '');
+      const salary = makeEntry(2, EntryKind.Income, 9, '2026-11-17', '');
+      expect(summarizeMonth([trip, salary], '2026-12').categories[0].shareTenths).assertEqual(1000);
+      expect(summarizeMonth([trip, salary], '2026-11').categories.length).assertEqual(0);
+      trip.occurredOn = '2026-11-17';
+      const oldMonth = summarizeMonth([trip, salary], '2026-12');
+      expect(oldMonth.entryCount).assertEqual(0);
+      expect(formatFen(oldMonth.expenseFen)).assertEqual('¥0.00');
+      expect(oldMonth.categories.length).assertEqual(0);
+      const newMonth = summarizeMonth([trip, salary], '2026-11');
+      expect(newMonth.entryCount).assertEqual(2);
+      expect(formatFen(newMonth.expenseFen)).assertEqual('¥12.00');
+      expect(formatFen(newMonth.netFen)).assertEqual('¥0.00');
+      expect(newMonth.categories[0].categoryId).assertEqual(2);
     });
   });
 

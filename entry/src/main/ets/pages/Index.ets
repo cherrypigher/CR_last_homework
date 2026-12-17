@@ -5,9 +5,11 @@ import { LedgerRepository } from '../repository/LedgerRepository';
 import { EntryFilters, hasEntryFilters } from '../service/EntryFilters';
 import { summarizeLedger } from '../service/LedgerOverview';
 import { dateKey } from '../service/LedgerRules';
+import { summarizeMonth } from '../service/MonthlyStatistics';
 import { EntryDetail } from './EntryDetail';
 import { EntryForm } from './EntryForm';
 import { LedgerHome } from './LedgerHome';
+import { LedgerStatistics } from './LedgerStatistics';
 import { TransactionList } from './TransactionList';
 
 enum LedgerTab {
@@ -39,6 +41,7 @@ struct Index {
   @State private categories: Category[] = [];
   @State private entries: LedgerEntry[] = [];
   @State private currentMonth: string = dateKey(new Date()).slice(0, 7);
+  @State private statisticsMonth: string = '';
   @State private filters: EntryFilters = new EntryFilters();
   private repository?: LedgerRepository;
   private path: NavPathStack = new NavPathStack();
@@ -231,9 +234,9 @@ struct Index {
           .fontColor(INK)
           .width('100%')
 
-        if ((this.activeTab === LedgerTab.Home || this.activeTab === LedgerTab.Transactions) && this.loading) {
+        if (this.activeTab !== LedgerTab.Profile && this.loading) {
           Text('正在打开账本…').fontSize(15).fontColor(MUTED)
-        } else if ((this.activeTab === LedgerTab.Home || this.activeTab === LedgerTab.Transactions) && this.loadError) {
+        } else if (this.activeTab !== LedgerTab.Profile && this.loadError) {
           Text(this.loadError).fontSize(15).fontColor(INK)
           Button('重试').onClick(() => { void this.loadLedger(); })
         } else if (this.activeTab === LedgerTab.Home) {
@@ -257,7 +260,12 @@ struct Index {
             })
           }
         } else if (this.activeTab === LedgerTab.Statistics) {
-          this.emptyState('暂无统计数据', '有支出记录后可查看分类占比。', $r('sys.symbol.histogram'))
+          LedgerStatistics({
+            month: this.statisticsMonth || this.currentMonth,
+            summary: summarizeMonth(this.entries, this.statisticsMonth || this.currentMonth),
+            categories: this.categories,
+            onMonthChange: (month: string) => { this.statisticsMonth = month; }
+          })
         } else {
           this.profileSummary()
         }

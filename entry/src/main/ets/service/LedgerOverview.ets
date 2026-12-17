@@ -1,4 +1,5 @@
 import { EntryKind, LedgerEntry } from '../model/Ledger';
+import { summarizeMonth } from './MonthlyStatistics';
 
 export interface LedgerOverview {
   balanceFen: bigint;
@@ -10,23 +11,17 @@ export interface LedgerOverview {
 
 // Use the same date and ID order as the ledger snapshot shown in Transactions.
 export function summarizeLedger(entries: LedgerEntry[], month: string): LedgerOverview {
-  let balance = BigInt(0);
-  let income = BigInt(0);
-  let expense = BigInt(0);
+  let balanceFen = BigInt(0);
   for (const entry of entries) {
     const amount = BigInt(entry.amountFen);
-    const inMonth = entry.occurredOn.slice(0, 7) === month;
-    if (entry.kind === EntryKind.Income) {
-      balance += amount;
-      if (inMonth) {
-        income += amount;
-      }
-    } else {
-      balance -= amount;
-      if (inMonth) {
-        expense += amount;
-      }
-    }
+    balanceFen += entry.kind === EntryKind.Income ? amount : -amount;
   }
-  return { balanceFen: balance, incomeFen: income, expenseFen: expense, netFen: income - expense, recent: entries.slice(0, 5) };
+  const monthly = summarizeMonth(entries, month);
+  return {
+    balanceFen,
+    incomeFen: monthly.incomeFen,
+    expenseFen: monthly.expenseFen,
+    netFen: monthly.netFen,
+    recent: entries.slice(0, 5)
+  };
 }
