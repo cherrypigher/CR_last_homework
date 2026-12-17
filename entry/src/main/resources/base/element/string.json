@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "module description"
+      "value": "个人账本"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "description"
+      "value": "打开智账 LifeLedger"
     },
     {
       "name": "EntryAbility_label",
-      "value": "label"
+      "value": "智账 LifeLedger"
     }
   ]
 }

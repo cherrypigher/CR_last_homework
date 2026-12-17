@@ -2,7 +2,31 @@
   "color": [
     {
       "name": "start_window_background",
+      "value": "#F1F5F9"
+    },
+    {
+      "name": "ledger_canvas",
+      "value": "#F1F5F9"
+    },
+    {
+      "name": "ledger_surface",
       "value": "#FFFFFF"
+    },
+    {
+      "name": "ledger_ink",
+      "value": "#192C44"
+    },
+    {
+      "name": "ledger_muted",
+      "value": "#52647A"
+    },
+    {
+      "name": "ledger_accent",
+      "value": "#25547D"
+    },
+    {
+      "name": "ledger_accent_surface",
+      "value": "#DCEAF7"
     }
   ]
 }
